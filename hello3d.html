@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Hello 3D</title>
+        <style>
+            * { margin: 0, padding: 0; box-sizing: border-box; }
+            body { overflow: hidden; background: #000; color: #e6edf3; font-family: : sans-serif; }
+
+            :root {
+                --panel-width: 300px;
+            }
+            #panel {
+                position: fixed;
+                z-index: 10;
+                top: 0;
+                left: 0;
+                height: 100vh;
+                width: var(--panel-width);
+                background: rgba(22, 27, 34, 0.9);
+                padding: 12px;
+                overflow-y: auto;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+
+            .section-title {
+                font-size: 11px;
+                text-transform: uppercase;
+                letter-spacing: 0.1em;
+                color: #8b949e;
+                margin-bottom: 8px;
+            }
+
+            .concept-card {
+                background: #21262d;
+                border: 1px solid rgba (240, 246, 252, 0.1);
+                border-radius: 8px;
+                padding: 8px;
+                cursor: pointer;
+            }
+            .concept-card:hover {
+                border-color: #58a6ff;
+                background: rgba(88, 166, 255, 0.06);
+            }
+            .card-title {
+                font-size: 13px;
+                font-weight: 600;
+                color: #e6edf3;
+                margin-bottom: 4px;
+            }
+            .card-desc {
+                font-size: 11px;
+                color: #8b949e;
+                line-height: 1.5;
+            }
+            canvas {
+                margin-left: var(--panel-width);
+            }
+
+            .divider {
+                display: flex;
+                align-items: bottom;
+                gap: 10px;
+                margin-bottom: 8px;
+            }
+
+            .control-row {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+            }
+
+            .concept-row {
+                margin-bottom: 4px;
+            }
+
+            .control-label {
+                font-size: 11px;
+                color: #8b949e;
+                min-width: 45px;
+            }
+
+            input [type=range] {
+                flex : 1;
+
+                cursor: pointer;
+            }
+
+            #posX-val, #posY-val, #scale-val {
+                font-size: 11px;
+                color: #709ac9;
+                min-width: 28px;
+                text-align: right;
+            }
+
+            #camModeBtn {
+                font-size: 11px;
+                padding: 4px 10px;
+                border-radius: 6px;
+                border: 1px solid rgba(240,246,252, 0.1);
+                background: #21262d;
+                color: #e6edf3;
+                cursor: pointer;
+            }
+
+            #camModeBtn:hover {
+                border-color : #58a6ff;
+                color: #58a6ff;
+            }
+
+        </style>
+          
+    </head>
+    <body>
+        <aside id="panel">
+            <div class="section-title"> Khái niệm cốt lõi</div>
+
+            <div class="concept-card">
+                <div class="card-title">Scene Graph</div>
+                <div class="card-desc">Container chứa toàn bộ objects, lights, cameras.</div>
+            </div>
+
+            <div class="concept-card">
+                <div class="card-title"> Camera & Projection</div>
+                <div class="card-desc">Perspective vs Orthographic. FOV, clipping planes.</div>
+            </div>
+
+            <div class="concept-card">
+                <div class="card-title">Coordinate Systems</div>
+                <div class="card-desc">World Space → Camera Space → Clip Space.</div>
+            </div>
+
+            <div class="concept-card">
+                <div class="card-title">Transformations (TRS)</div>
+                <div class="card-desc">Translation, Rotation, Scale. Thứ tự nhân ma trận.</div>
+            </div>
+
+            <div class="concept-card">
+                <div class="card-title">Mesh = Geometry + Material</div>
+                <div class="card-desc">Geometry định nghĩa hình dạng. Material định nghĩa bề mặt.</div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="section-title">Điều khiển Object</div>
+            <div class="control-row">
+                <span class="control-label">Pos X</span>
+                <input type="range" id="posX" min="-3" max="3" step="0.1" value="0">
+                <span id="posX-val">0.0</span>
+            </div>
+            <div class="control-row">
+                <span class="control-label">Pos Y</span>
+                <input type="range" id="posY" min="-3" max="3" step="0.1" value="0">
+                <span id="posY-val">0.0</span>
+            </div>
+
+            <div class="control-row">
+                <span class="control-label">Scale</span>
+                <input type="range" id="scaleAll" min = "0.1" max="3" step="0.1" value="1">
+                <span id="scale-val">1.0</span>
+            </div>
+
+            <div class="divider"></div>
+
+                <div class="section-title">Camera Settings</div>
+
+                <div class="control-row">
+                    <span class="control-label">FOV</span>
+                    <input type="range" id="fovSlider" min="20" max="120" step="1" value="75">
+                    <span id="fov-val">75°</span>
+                </div>
+
+                <div class="control-row">
+                    <span class="control-label">Mode</span>
+                    <button id="camModeBtn">Perspective</button>
+                </div>
+
+        </aside>
+        <script type="importmap">
+            {
+                "imports": {
+                    "three":"https://unpkg.com/three@0.163.0/build/three.module.js",
+                    "three/addons/": "https://unpkg.com/three@0.163.0/examples/jsm/"
+                }
+            }
+        </script>
+        <script type="module">
+            import * as THREE from 'three';
+            import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+            const PANEL_WIDTH = 300;
+            // setup: 1. tao SCENE
+            const scene = new THREE.Scene();
+            // tao Perspective Camera
+            const perspCam = new THREE.PerspectiveCamera (
+                75, // goc nhin
+                window.innerWidth /innerHeight, //aspect ratio
+                0.1,
+                1000
+            );
+            perspCam.position.z = 3; //lui camera ra sau de thay object
+
+            //tao Orthographic Camera
+            const orthoSize = 3;
+            const orthoCam = new THREE.OrthographicCamera(
+                -orthoSize * (innerWidth / innerHeight), //left
+                orthoSize * (innerWidth / innerHeight), //right
+                orthoSize, //top
+                -orthoSize, //bottom
+                0.1, 1000
+            )
+            orthoCam.position.z = 3;
+
+            let activeCamera = perspCam;
+
+            //3. render - may se ve ra canvas
+            const renderer = new THREE.WebGLRenderer ( {antialias : true });
+            renderer.setSize(window.innerWidth - PANEL_WIDTH, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            //tao cube
+            const geometry = new THREE.BoxGeometry(1, 1, 1);
+            //material - be mat
+                //material tieu chuan - khoi dac
+                //const material = new THREE.MeshStandardMaterial( { color: 0x58a6ff });
+                //tao material trong suot
+            const material = new THREE.MeshPhysicalMaterial({
+                color: 0x88ccff,
+                transparent: true,
+                opacity: 0.9,
+                roughness: 0,
+                metalness: 0.1,
+                transmission: 0.4,
+                thickness: 1.5,
+            });
+
+            const colors = [0x88ccff, 0xaaffcc, 0xffaacc, 0xccaaff, 0xffeebb];
+            let colorIndex = 0;
+
+            window.addEventListener('click', () => {
+                colorIndex = (colorIndex + 1) % colors.length;
+                cube.material.color.setHex(colors[colorIndex]);
+            })
+            
+
+            //mesh = geometry + material
+            const cube = new THREE.Mesh(geometry, material);
+            scene.add(cube);
+
+            //them anh sang
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight (0xffffff, 1.5);
+            dirLight.position.set(5,5,5);
+            scene.add(dirLight);
+
+            //animation loop
+            function animate () {
+                requestAnimationFrame (animate); // goi lai chinh no
+                controls.update(); //them orbit control vao loop
+                cube. rotation.x += 0.01; //xoay theo truc x
+                cube. rotation.y += 0.01; //xoay theo truc y
+                console.log(activeCamera === perspCam ? 'PERSP' : 'ORTHO'); // ← thêm tạm
+                renderer.render(scene, activeCamera); //ve scene
+            }
+            
+            const controls = new OrbitControls(activeCamera, renderer.domElement);
+            controls.enableDamping = true;
+
+            document.getElementById('posX').addEventListener('input', (e) => {
+                cube.position.x = parseFloat(e.target.value);
+                document.getElementById('posX-val').textContent =parseFloat(e.target.value).toFixed(1);
+            })
+
+            document.getElementById('posY').addEventListener('input', (e) => {
+                cube.position.y = parseFloat(e.target.value);
+                document.getElementById('posY-val').textContent = parseFloat(e.target.value).toFixed(1);
+            })
+                
+            document.getElementById('scaleAll').addEventListener('input', (e) => {
+                const v = parseFloat(e.target.value);
+                cube.scale.set(v, v, v);
+                document.getElementById('scale-val').textContent =v.toFixed(1);
+            })
+
+            //FOV slider
+            document.getElementById('fovSlider').addEventListener('input', (e) => {
+                const v = parseFloat(e.target.value);
+                perspCam.fov = v;
+                perspCam.updateProjectionMatrix(); //bat buoc sau khi doi fov
+                document.getElementById('fov-val').textContent = v + '°';
+            })
+
+            //Camera mode button
+            let isOrtho = false;
+            document.getElementById('camModeBtn').addEventListener('click', () => {
+                isOrtho =!isOrtho;
+                if(isOrtho) {
+                    orthoCam.position.copy(perspCam.position);
+                    activeCamera = orthoCam;
+                    controls.object = orthoCam;
+                    document.getElementById('camModeBtn').textContent ='Orthographic';
+                } else{
+                    perspCam.position.copy(orthoCam.position);
+                    activeCamera = perspCam;
+                    controls.object = perspCam;
+                    document.getElementById('camModeBtn').textContent = 'Perspective';
+                }
+                controls.update(); 
+            })
+            
+            animate();
+
+            console.log(THREE.REVISION);
+            window.addEventListener('resize', () => {
+                //cap nhat perpsepctive camera
+                perspCam.aspect = (innerWidth - PANEL_WIDTH )/ innerHeight;
+                perspCam.updateProjectionMatrix();
+
+                //cap nhat Orthographic Camera
+                const orthoSize = 3;
+                orthoCam.left = -orthoSize * (innerWidth - PANEL_WIDTH / innerHeight);
+                orthoCam.right = orthoSize * (innerWidth - PANEL_WIDTH/ innerHeight);
+                orthoCam.updateProjectionMatrix();
+
+                //cap nhat renderer
+                renderer.setSize (innerWidth - PANEL_WIDTH, innerHeight);
+            })
+        </script>
+    </body>
+    </html>
+</html>
